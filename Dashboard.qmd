@@ -28,7 +28,7 @@ library(dplyr)
 library(ggplot2)
 
 
-WPE = read_csv("C:/Users/user/Documents/dsml/data/key-features-of-womens-political-empowerment.csv")
+WPE = read_csv("data/key-features-of-womens-political-empowerment.csv")
 
 # Use to check code: 
 WPE = clean_names(WPE)
@@ -440,7 +440,7 @@ qqline(WPE_augmented$.resid)
 **Coefficients**
 
 |                             | Estimate  | Std. Error | t value | **Pr(\>\|t\|)** |
-|-----------------------------|-----------|------------|---------|-----------------|
+|---------------------|-------------|-------------|-------------|-------------|
 | Intercept                   | 0.203698  | 0.003672   | 55.48   | \< 2e-16        |
 | Civil Liberties             | -0.234405 | 0.008757   | -26.77  | \< 2e-16        |
 | Civil Society Participation | 1.029186  | 0.010016   | 102.75  | \< 2e-16        |
