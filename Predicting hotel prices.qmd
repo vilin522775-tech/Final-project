@@ -1,0 +1,229 @@
+---
+title: "Hotel Price Estimation"
+---
+
+# Step 1 — Import the dataset
+
+```{r}
+# Import dataset
+hotel <- read.csv("C:/Users/user/Documents/Final-project/data/hotel_bookings.csv")
+
+# Check dataset
+dim(hotel)
+head(hotel)
+str(hotel)
+summary(hotel)
+```
+
+# Step 2 — Check data quality
+
+```{r}
+# Check missing values
+colSums(is.na(hotel))
+
+# Check duplicated observations
+sum(duplicated(hotel))
+
+# Check ADR distribution
+summary(hotel$adr)
+
+# Check negative ADR values
+sum(hotel$adr < 0)
+
+# Check zero ADR values
+sum(hotel$adr == 0)
+```
+
+# Step 3: Choose variables
+
+```{r}
+# Select relevant variables
+hotel_model <- hotel[, c(
+  "hotel",
+  "lead_time",
+  "arrival_date_month",
+  "stays_in_weekend_nights",
+  "stays_in_week_nights",
+  "adults",
+  "children",
+  "babies",
+  "market_segment",
+  "customer_type",
+  "reserved_room_type",
+  "meal",
+  "adr"
+)]
+
+# Remove exact duplicate observations
+hotel_model <- hotel_model[!duplicated(hotel_model), ]
+
+# Remove negative ADR and missing observations
+hotel_model <- hotel_model[
+  hotel_model$adr >= 0 & complete.cases(hotel_model),
+]
+
+# Create total nights
+hotel_model$total_nights <-
+  hotel_model$stays_in_weekend_nights +
+  hotel_model$stays_in_week_nights
+
+# Create total guests
+hotel_model$total_guests <-
+  hotel_model$adults +
+  hotel_model$children +
+  hotel_model$babies
+
+# Convert categorical variables into factors
+hotel_model$hotel <- as.factor(hotel_model$hotel)
+hotel_model$arrival_date_month <-
+  as.factor(hotel_model$arrival_date_month)
+hotel_model$market_segment <-
+  as.factor(hotel_model$market_segment)
+hotel_model$customer_type <-
+  as.factor(hotel_model$customer_type)
+hotel_model$reserved_room_type <-
+  as.factor(hotel_model$reserved_room_type)
+hotel_model$meal <- as.factor(hotel_model$meal)
+
+# Check the cleaned dataset
+dim(hotel_model)
+str(hotel_model)
+```
+
+## Understanding our data
+
+```{r}
+
+#distribution of ADR
+hist(
+  hotel_model$adr,
+  main = "Distribution of Average Daily Rate",
+  xlab = "ADR",
+  col = "lightblue",
+  breaks = 50
+)
+
+#Compare hotel types
+boxplot(
+  adr ~ hotel,
+  data = hotel_model,
+  main = "ADR by Hotel Type",
+  xlab = "Hotel Type",
+  ylab = "Average Daily Rate",
+  col = c("lightblue", "lightpink")
+)
+
+#Relationship between lead type and ADR
+plot(
+  hotel_model$lead_time,
+  hotel_model$adr,
+  main = "Relationship Between Lead Time and ADR",
+  xlab = "Lead Time (Days)",
+  ylab = "ADR",
+  pch = 16,
+  col = rgb(0, 0, 1, 0.2)
+)
+
+abline(
+  lm(adr ~ lead_time, data = hotel_model),
+  col = "red",
+  lwd = 2
+)
+
+#Compare ADR across months
+boxplot(
+  adr ~ arrival_date_month,
+  data = hotel_model,
+  main = "ADR Across Different Months",
+  xlab = "Arrival Month",
+  ylab = "ADR",
+  las = 2,
+  col = "lightgreen"
+)
+```
+
+# Step 4: Multiple Linear Regression
+
+```{r}
+
+#Split data (80% training,20% testing)
+set.seed(123)
+
+# Randomly select 80% of observations
+train_index <- sample(
+  1:nrow(hotel_model),
+  size = 0.8 * nrow(hotel_model)
+)
+
+train <- hotel_model[train_index, ]
+test <- hotel_model[-train_index, ]
+
+# Check sample sizes
+nrow(train)
+nrow(test)
+
+
+
+#Run the Regression
+model <- lm(
+  adr ~ hotel +
+    lead_time +
+    arrival_date_month +
+    total_nights +
+    total_guests +
+    market_segment +
+    customer_type +
+    reserved_room_type +
+    meal,
+  data = train
+)
+
+# View regression results
+summary(model)
+```
+
+## Evaluate the Model
+
+```{r}
+# Predict ADR using testing data
+predictions <- predict(model, newdata = test)
+
+# Actual ADR
+actual <- test$adr
+
+# Mean Absolute Error
+MAE <- mean(abs(actual - predictions))
+
+# Root Mean Squared Error
+RMSE <- sqrt(mean((actual - predictions)^2))
+
+# R-squared on testing data
+R2 <- 1 - sum((actual - predictions)^2) /
+  sum((actual - mean(actual))^2)
+
+# Display results
+MAE
+RMSE
+R2
+```
+
+## Visualize actual vs predicted ADR 
+
+```{r}
+plot(
+  actual,
+  predictions,
+  main = "Actual vs Predicted ADR",
+  xlab = "Actual ADR",
+  ylab = "Predicted ADR",
+  pch = 16,
+  col = rgb(0, 0, 1, 0.2)
+)
+
+abline(
+  a = 0,
+  b = 1,
+  col = "red",
+  lwd = 2
+)
+```
