@@ -60,10 +60,12 @@ hotel_model <- hotel[, c(
 )]
 
 # Handle missing values and Undefined meal category
-# (Per original paper, "Undefined" meal is equivalent to "SC" / no meal package)
+# Per original paper, "Undefined" meal is equivalent to "SC" / no meal package
 hotel_model$children[is.na(hotel_model$children)] <- 0
 hotel_model$meal[hotel_model$meal == "Undefined"] <- "SC"
+```
 
+```{r}
 # Create total nights
 hotel_model$total_nights <-
   hotel_model$stays_in_weekend_nights +
@@ -76,7 +78,6 @@ hotel_model$total_guests <-
   hotel_model$babies
 
 # Remove invalid, non-paying, and extreme outlier observations
-# Note: We do NOT remove duplicates because identical rows represent
 # legitimate multi-room or group bookings (no booking_id in dataset).
 hotel_model <- hotel_model[
   complete.cases(hotel_model) &
@@ -107,5 +108,526 @@ hotel_model$meal <- as.factor(hotel_model$meal)
 dim(hotel_model)
 str(hotel_model)
 summary(hotel_model$adr)
+```
+
+```{r}
+
+#distribution of ADR
+hist(
+  hotel_model$adr,
+  main = "Distribution of Average Daily Rate",
+  xlab = "ADR",
+  col = "lightblue",
+  breaks = 50
+)
+
+#Compare hotel types
+boxplot(
+  adr ~ hotel,
+  data = hotel_model,
+  main = "ADR by Hotel Type",
+  xlab = "Hotel Type",
+  ylab = "Average Daily Rate",
+  col = c("lightblue", "lightpink")
+)
+
+#Relationship between lead time and ADR
+plot(
+  hotel_model$lead_time,
+  hotel_model$adr,
+  main = "Relationship Between Lead Time and ADR",
+  xlab = "Lead Time (Days)",
+  ylab = "ADR",
+  pch = 16,
+  col = rgb(0, 0, 1, 0.2)
+)
+
+abline(
+  lm(adr ~ lead_time, data = hotel_model),
+  col = "red",
+  lwd = 2
+)
+
+#Compare ADR across months
+boxplot(
+  adr ~ arrival_date_month,
+  data = hotel_model,
+  main = "ADR Across Different Months",
+  xlab = "Arrival Month",
+  ylab = "ADR",
+  las = 2,
+  col = "lightgreen"
+)
+```
+## Step 4: Linear Regression
+### Original model
+```{r}
+#Split data (80% training,20% testing)
+set.seed(123)
+
+# Randomly select 80% of observations
+train_index <- sample(
+  1:nrow(hotel_model),
+  size = 0.8 * nrow(hotel_model)
+)
+
+train <- hotel_model[train_index, ]
+test <- hotel_model[-train_index, ]
+
+# Check sample sizes
+nrow(train)
+nrow(test)
+
+
+
+#Run the Regression
+model <- lm(
+  adr ~ hotel +
+    lead_time +
+    arrival_date_month +
+    total_nights +
+    total_guests +
+    market_segment +
+    customer_type +
+    reserved_room_type +
+    meal,
+  data = train
+)
+
+# View regression results
+summary(model)
+```
+
+Evaluate model
+```{r}
+# Predict ADR using testing data
+predictions <- predict(model, newdata = test)
+
+# Actual ADR
+actual <- test$adr
+
+# Mean Absolute Error
+MAE <- mean(abs(actual - predictions))
+
+# Root Mean Squared Error
+RMSE <- sqrt(mean((actual - predictions)^2))
+
+# R-squared on testing data
+R2 <- 1 - sum((actual - predictions)^2) /
+  sum((actual - mean(actual))^2)
+
+# Display results
+MAE
+RMSE
+R2
+```
+
+### Modified model
+```{r}
+model_v1 <- lm(
+  adr ~ hotel * arrival_date_month +
+    lead_time +
+    total_guests +
+    market_segment +
+    customer_type +
+    reserved_room_type +
+    arrival_date_year + 
+    meal,
+  data = train
+)
+
+summary(model_v1)
+```
+Evaluate model
+```{r}
+# Predict ADR using testing data
+predictions <- predict(model_v1, newdata = test)
+
+# Actual ADR
+actual <- test$adr
+
+# Mean Absolute Error
+MAE <- mean(abs(actual - predictions))
+
+# Root Mean Squared Error
+RMSE <- sqrt(mean((actual - predictions)^2))
+
+# R-squared on testing data
+R2 <- 1 - sum((actual - predictions)^2) /
+  sum((actual - mean(actual))^2)
+
+# Display results
+MAE
+RMSE
+R2
+```
+### Modified model(log)
+```{r}
+# Use log(adr) to handle right-skewed prices and percentage pricing effects, ensuring positive predictions and reducing underprediction of high-ADR rooms
+model_v2 <- lm(
+  log(adr) ~ hotel * arrival_date_month +
+    arrival_date_year +
+    lead_time +
+    total_guests +
+    market_segment +
+    customer_type +
+    reserved_room_type +
+    meal,
+  data = train
+)
+
+# Evaluate on testing data
+pred_v2 <- exp(predict(model_v2, newdata = test))
+MAE_v2  <- mean(abs(test$adr - pred_v2))
+RMSE_v2 <- sqrt(mean((test$adr - pred_v2)^2))
+R2_v2   <- 1 - sum((test$adr - pred_v2)^2) / sum((test$adr - mean(test$adr))^2)
+
+MAE_v2
+RMSE_v2
+R2_v2
+```
+
+## Step 5: Logistic Model: predicting cancellation rate
+### Step 1: Clean data
+```{r}
+table(hotel$is_canceled)
+prop.table(table(hotel$is_canceled))
+
+# Select variables
+cancel_df <- hotel[, c(
+  "is_canceled",
+  "hotel",
+  "lead_time",
+  "arrival_date_year",
+  "arrival_date_month",
+  "stays_in_weekend_nights",
+  "stays_in_week_nights",
+  "adults",
+  "children",
+  "babies",
+  "market_segment",
+  "customer_type",
+  "deposit_type",
+  "is_repeated_guest",
+  "previous_cancellations",
+  "booking_changes",
+  "total_of_special_requests",
+  "adr"
+)]
+
+# Handle missing values and create derived variables
+cancel_df$children[is.na(cancel_df$children)] <- 0
+cancel_df$total_nights <- cancel_df$stays_in_weekend_nights + cancel_df$stays_in_week_nights
+cancel_df$total_guests <- cancel_df$adults + cancel_df$children + cancel_df$babies
+
+# Remove invalid / extreme outlier rows
+cancel_df <- cancel_df[
+  complete.cases(cancel_df) &
+    cancel_df$adr >= 0 &
+    cancel_df$adr < 1000 &
+    cancel_df$total_guests > 0 &
+    cancel_df$adults <= 4 &
+    cancel_df$children <= 4 &
+    cancel_df$babies <= 4 &
+    cancel_df$market_segment != "Undefined",
+]
+
+# Convert categorical variables into factors
+cancel_df$hotel <- as.factor(cancel_df$hotel)
+cancel_df$arrival_date_year <- as.factor(cancel_df$arrival_date_year)
+cancel_df$arrival_date_month <- factor(cancel_df$arrival_date_month, levels = month.name)
+cancel_df$market_segment <- as.factor(cancel_df$market_segment)
+cancel_df$customer_type <- as.factor(cancel_df$customer_type)
+cancel_df$deposit_type <- as.factor(cancel_df$deposit_type)
+
+dim(cancel_df)
+```
+### Step 2: Exploratory Visuals & t-test
+```{r}
+# 1. Cancellation rate by deposit type
+dep_rate <- prop.table(table(cancel_df$deposit_type, cancel_df$is_canceled), 1)[, "1"]
+barplot(
+  dep_rate,
+  main = "Cancellation Rate by Deposit Type",
+  ylab = "Cancellation Rate",
+  ylim = c(0, 1),
+  col = c("skyblue", "salmon", "lightgreen")
+)
+
+# 2. Lead time by cancellation status + t-test
+boxplot(
+  lead_time ~ is_canceled,
+  data = cancel_df,
+  main = "Lead Time: Not Canceled (0) vs Canceled (1)",
+  xlab = "Is Canceled",
+  ylab = "Lead Time (Days)",
+  col = c("lightblue", "lightpink")
+)
+t.test(lead_time ~ is_canceled, data = cancel_df)
+
+# 3. Special requests by cancellation status + t-test
+t.test(total_of_special_requests ~ is_canceled, data = cancel_df)
+```
+
+### Step 3: Logistic regression(80/20 split)
+```{r}
+# Split data (80% training, 20% testing)
+set.seed(123)
+train_index <- sample(1:nrow(cancel_df), size = 0.8 * nrow(cancel_df))
+train <- cancel_df[train_index, ]
+test  <- cancel_df[-train_index, ]
+
+# Fit Logistic Regression
+logit_model <- glm(
+  is_canceled ~ hotel +
+    lead_time +
+    arrival_date_month +
+    total_nights +
+    total_guests +
+    adr +
+    market_segment +
+    customer_type +
+    deposit_type +
+    is_repeated_guest +
+    previous_cancellations +
+    booking_changes +
+    total_of_special_requests,
+  data = train,
+  family = binomial
+)
+
+summary(logit_model)
+
+# Convert log-odds coefficients to Odds Ratios (easier to interpret!)
+odds_ratios <- round(exp(coef(logit_model)), 3)
+odds_ratios
+```
+### Step 4: Evaluate model
+(threshold=0.5)
+```{r}
+# Predict cancellation probability on testing data (values between 0 and 1)
+pred_prob_0.5 <- predict(logit_model, newdata = test, type = "response")
+
+# Convert probability to class prediction using threshold = 0.5
+pred_class <- ifelse(pred_prob >= 0.5, 1, 0)
+
+# Confusion Matrix
+cm <- table(Actual = test$is_canceled, Predicted = pred_class)
+cm
+
+# Evaluation Metrics
+Accuracy    <- sum(diag(cm)) / sum(cm)
+Sensitivity <- cm["1", "1"] / sum(cm["1", ])   # Recall: share of actual cancellations correctly identified
+Specificity <- cm["0", "0"] / sum(cm["0", ])   # Share of actual non-cancellations correctly identified
+Precision   <- cm["1", "1"] / sum(cm[, "1"])   # Share of predicted cancellations that actually canceled
+F1          <- 2 * Precision * Sensitivity / (Precision + Sensitivity)
+
+c(
+  Accuracy = Accuracy,
+  Sensitivity = Sensitivity,
+  Specificity = Specificity,
+  Precision = Precision,
+  F1 = F1
+)
+# Evaluation Metrics Summary (Test Set, threshold = 0.5):
+# 1. Accuracy (80.2%): (TP + TN) / Total — overall correct classification rate (+17.3% over 62.9% baseline)
+# 2. Sensitivity / Recall (57.0%): TP / (TP + FN) — share of actual cancellations successfully detected
+# 3. Specificity (93.8%): TN / (TN + FP) — share of non-canceled bookings correctly identified (low false alarms)
+# 4. Precision (84.5%): TP / (TP + FP) — share of predicted cancellations that truly canceled
+# 5. F1-Score (0.681): 2 * Precision * Sensitivity / (Precision + Sensitivity) — balance between Precision and Recall
+```
+
+(threshold=0.35)
+```{r}
+# Predict cancellation probability on testing data (values between 0 and 1)
+pred_prob <- predict(logit_model, newdata = test, type = "response")
+
+# Convert probability to class prediction using threshold = 0.35
+pred_class_0.35 <- ifelse(pred_prob >= 0.35, 1, 0)
+
+# Confusion Matrix
+cm <- table(Actual = test$is_canceled, Predicted = pred_class)
+cm
+
+# Evaluation Metrics
+Accuracy    <- sum(diag(cm)) / sum(cm)
+Sensitivity <- cm["1", "1"] / sum(cm["1", ])   # Recall: share of actual cancellations correctly identified
+Specificity <- cm["0", "0"] / sum(cm["0", ])   # Share of actual non-cancellations correctly identified
+Precision   <- cm["1", "1"] / sum(cm[, "1"])   # Share of predicted cancellations that actually canceled
+F1          <- 2 * Precision * Sensitivity / (Precision + Sensitivity)
+
+c(
+  Accuracy = Accuracy,
+  Sensitivity = Sensitivity,
+  Specificity = Specificity,
+  Precision = Precision,
+  F1 = F1
+)
+```
+(threshold=0.8)
+```{r}
+# Predict cancellation probability on testing data (values between 0 and 1)
+pred_prob <- predict(logit_model, newdata = test, type = "response")
+
+# Convert probability to class prediction using threshold = 0.8
+pred_class_0.8 <- ifelse(pred_prob >= 0.8, 1, 0)
+
+# Confusion Matrix
+cm <- table(Actual = test$is_canceled, Predicted = pred_class)
+cm
+
+# Evaluation Metrics
+Accuracy    <- sum(diag(cm)) / sum(cm)
+Sensitivity <- cm["1", "1"] / sum(cm["1", ])   # Recall: share of actual cancellations correctly identified
+Specificity <- cm["0", "0"] / sum(cm["0", ])   # Share of actual non-cancellations correctly identified
+Precision   <- cm["1", "1"] / sum(cm[, "1"])   # Share of predicted cancellations that actually canceled
+F1          <- 2 * Precision * Sensitivity / (Precision + Sensitivity)
+
+c(
+  Accuracy = Accuracy,
+  Sensitivity = Sensitivity,
+  Specificity = Specificity,
+  Precision = Precision,
+  F1 = F1
+)
+```
+Comparizon
+```{r}
+# Helper function to compute all 5 metrics for a given threshold
+eval_threshold <- function(th, prob, actual) {
+  pred <- factor(ifelse(prob >= th, 1, 0), levels = c(0, 1))
+  act  <- factor(actual, levels = c(0, 1))
+  cm   <- table(Actual = act, Predicted = pred)
+
+  acc  <- sum(diag(cm)) / sum(cm)
+  sens <- cm["1", "1"] / sum(cm["1", ])
+  spec <- cm["0", "0"] / sum(cm["0", ])
+  prec <- cm["1", "1"] / sum(cm[, "1"])
+  f1   <- 2 * prec * sens / (prec + sens)
+
+  c(
+    Accuracy    = acc,
+    Sensitivity = sens,
+    Specificity = spec,
+    Precision   = prec,
+    F1          = f1
+  )
+}
+
+# Compare thresholds in ascending order (0.35, 0.50, 0.80)
+thresholds <- c(0.35, 0.50, 0.80)
+metrics_mat <- sapply(
+  thresholds,
+  eval_threshold,
+  prob = pred_prob,
+  actual = test$is_canceled
+)
+colnames(metrics_mat) <- c("Threshold = 0.35", "Threshold = 0.50", "Threshold = 0.80")
+
+# 1. Grouped Bar Chart (5 metrics on x-axis, 3 thresholds side by side)
+bar_mat <- t(metrics_mat)
+
+bp <- barplot(
+  bar_mat,
+  beside = TRUE,
+  main = "Model Performance Across Classification Thresholds",
+  ylab = "Score (0 to 1)",
+  ylim = c(0, 1.18),
+  col = c("salmon", "steelblue", "darkseagreen"),
+  legend.text = rownames(bar_mat),
+  args.legend = list(x = "top", horiz = TRUE, bty = "n", cex = 0.85)
+)
+
+# Add value labels on top of each bar
+text(
+  x = bp,
+  y = bar_mat + 0.03,
+  labels = sprintf("%.2f", bar_mat),
+  cex = 0.75
+)
+
+# 2. Clean Summary Table for Quarto
+metrics_tbl <- data.frame(
+  Metric = rownames(metrics_mat),
+  round(metrics_mat, 4),
+  check.names = FALSE,
+  row.names = NULL
+)
+knitr::kable(metrics_tbl, caption = "Classification Metrics Across Thresholds")
+```
+
+### Explanation of cancellation rate by deposit type
+```{r}
+# Filter to No Deposit vs Non Refund
+sub_df <- cancel_df[cancel_df$deposit_type %in% c("No Deposit", "Non Refund"), ]
+sub_df$deposit_type <- droplevels(as.factor(sub_df$deposit_type))
+
+# Group market segments into 4 clear business categories
+sub_df$segment_group <- ifelse(
+  sub_df$market_segment == "Groups", "Groups",
+  ifelse(
+    sub_df$market_segment == "Offline TA/TO", "Offline TA/TO",
+    ifelse(
+      sub_df$market_segment %in% c("Online TA", "Direct"),
+      "Online TA / Direct",
+      "Other"
+    )
+  )
+)
+sub_df$segment_group <- factor(
+  sub_df$segment_group,
+  levels = c("Groups", "Offline TA/TO", "Online TA / Direct", "Other")
+)
+
+# Calculate market segment share (%) within each deposit type
+seg_pct <- round(
+  prop.table(table(sub_df$deposit_type, sub_df$segment_group), 1) * 100,
+  1
+)
+
+# 1. Visual: 100% Stacked Barplot (t() puts deposit types on the x-axis)
+barplot(
+  t(seg_pct),
+  beside = FALSE,
+  main = "Market Segment Composition: No Deposit vs Non Refund",
+  ylab = "Percentage (%)",
+  ylim = c(0, 125),
+  col = c("tomato", "orange", "steelblue", "lightgray"),
+  legend.text = colnames(seg_pct),
+  args.legend = list(x = "top", horiz = TRUE, bty = "n", cex = 0.8)
+)
+
+# 2. Clean summary table (renders nicely as an HTML table in Quarto)
+summary_tbl <- data.frame(
+  `Deposit Type` = rownames(seg_pct),
+  `Groups (%)` = seg_pct[, "Groups"],
+  `Offline TA/TO (%)` = seg_pct[, "Offline TA/TO"],
+  `Groups + Offline Total (%)` = seg_pct[, "Groups"] + seg_pct[, "Offline TA/TO"],
+  `Online TA / Direct (%)` = seg_pct[, "Online TA / Direct"],
+  check.names = FALSE,
+  row.names = NULL
+)
+
+knitr::kable(summary_tbl, caption = "Market Segment Share (%) by Deposit Type")
+```
+
+```{r}
+# 1. Market segment share (%) by deposit type
+round(prop.table(table(cancel_df$deposit_type, cancel_df$market_segment), 1) * 100, 1)
+
+# 2. Mean lead time, previous cancellations, and special requests by deposit type
+aggregate(
+  cbind(lead_time, previous_cancellations, total_of_special_requests) ~ deposit_type,
+  data = cancel_df,
+  mean
+)
+
+# 3. Check whether Non Refund bookings are mostly identical bulk-block bookings (%)
+is_bulk_block <- duplicated(cancel_df) | duplicated(cancel_df, fromLast = TRUE)
+round(prop.table(table(cancel_df$deposit_type, is_bulk_block), 1) * 100, 1)
+
+# 4. t-test: Check if Non Refund bookings have significantly longer lead times than No Deposit
+sub_df <- cancel_df[cancel_df$deposit_type %in% c("No Deposit", "Non Refund"), ]
+t.test(lead_time ~ deposit_type, data = sub_df)
 ```
 
