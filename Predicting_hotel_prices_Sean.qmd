@@ -1,0 +1,41 @@
+---
+title: "Predicting_hotel_prices_Sean"
+format: typst
+---
+
+## Step 1 - Import the dataset
+```{r}
+# import data
+hotel <- read.csv("data/hotel_bookings.csv",
+  na.strings = c("", "NA", "NULL") # Convert blanks, "NA", and "NULL" into R's NA
+)
+
+# Check dataset
+dim(hotel)
+head(hotel)
+str(hotel)
+summary(hotel)
+```
+
+## Step 2 - Check the data quality
+```{r}
+# Check missing values
+colSums(is.na(hotel))
+
+# Check duplicated observations (inspection only)
+sum(duplicated(hotel))
+
+# Check ADR distribution and anomalies
+summary(hotel$adr)
+sum(hotel$adr < 0, na.rm = TRUE)       
+sum(hotel$adr == 0, na.rm = TRUE)       
+sum(hotel$adr >= 1000, na.rm = TRUE)    # clean xtreme outlier
+
+# Check invalid nights, guests, and special categories
+sum((hotel$stays_in_weekend_nights + hotel$stays_in_week_nights) == 0, na.rm = TRUE)
+sum((hotel$adults + ifelse(is.na(hotel$children), 0, hotel$children) + hotel$babies) == 0, na.rm = TRUE)
+sum(hotel$meal == "Undefined", na.rm = TRUE)
+sum(hotel$market_segment == "Undefined", na.rm = TRUE)
+sum(hotel$market_segment == "Complementary", na.rm = TRUE)
+```
+
