@@ -39,3 +39,73 @@ sum(hotel$market_segment == "Undefined", na.rm = TRUE)
 sum(hotel$market_segment == "Complementary", na.rm = TRUE)
 ```
 
+## Step 3: Clean data and choose variable
+```{r}
+# Select relevant variables for ADR estimation
+hotel_model <- hotel[, c(
+  "hotel",
+  "lead_time",
+  "arrival_date_year",
+  "arrival_date_month",
+  "stays_in_weekend_nights",
+  "stays_in_week_nights",
+  "adults",
+  "children",
+  "babies",
+  "market_segment",
+  "customer_type",
+  "reserved_room_type",
+  "meal",
+  "adr"
+)]
+
+# Handle missing values and Undefined meal category
+# (Per original paper, "Undefined" meal is equivalent to "SC" / no meal package)
+hotel_model$children[is.na(hotel_model$children)] <- 0
+hotel_model$meal[hotel_model$meal == "Undefined"] <- "SC"
+
+# Create total nights
+hotel_model$total_nights <-
+  hotel_model$stays_in_weekend_nights +
+  hotel_model$stays_in_week_nights
+
+# Create total guests
+hotel_model$total_guests <-
+  hotel_model$adults +
+  hotel_model$children +
+  hotel_model$babies
+
+# Remove invalid, non-paying, and extreme outlier observations
+# Note: We do NOT remove duplicates because identical rows represent
+# legitimate multi-room or group bookings (no booking_id in dataset).
+hotel_model <- hotel_model[
+  complete.cases(hotel_model) &
+    hotel_model$adr > 0 &
+    hotel_model$adr < 1000 &
+    hotel_model$total_nights > 0 &
+    hotel_model$total_guests > 0 &
+    hotel_model$adults <= 4 &
+    hotel_model$children <= 4 &
+    hotel_model$babies <= 4 &
+    hotel_model$market_segment != "Undefined" &
+    hotel_model$market_segment != "Complementary",
+]
+
+# Convert categorical variables into factors
+hotel_model$hotel <- as.factor(hotel_model$hotel)
+hotel_model$arrival_date_year <- as.factor(hotel_model$arrival_date_year)
+hotel_model$arrival_date_month <- factor(
+  hotel_model$arrival_date_month,
+  levels = month.name
+)
+hotel_model$market_segment <- as.factor(hotel_model$market_segment)
+hotel_model$customer_type <- as.factor(hotel_model$customer_type)
+hotel_model$reserved_room_type <- as.factor(hotel_model$reserved_room_type)
+hotel_model$meal <- as.factor(hotel_model$meal)
+
+# Check the cleaned dataset
+dim(hotel_model)
+str(hotel_model)
+summary(hotel_model$adr)
+```
+
