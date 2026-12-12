@@ -1,6 +1,5 @@
 ---
 title: "Predicting_hotel_prices_Sean"
-format: typst
 ---
 
 ## Step 1 - Import the dataset
@@ -406,13 +405,13 @@ odds_ratios
 (threshold=0.5)
 ```{r}
 # Predict cancellation probability on testing data (values between 0 and 1)
-pred_prob_0.5 <- predict(logit_model, newdata = test, type = "response")
+pred_prob <- predict(logit_model, newdata = test, type = "response")
 
 # Convert probability to class prediction using threshold = 0.5
-pred_class <- ifelse(pred_prob >= 0.5, 1, 0)
+pred_class_0.5 <- ifelse(pred_prob >= 0.5, 1, 0)
 
 # Confusion Matrix
-cm <- table(Actual = test$is_canceled, Predicted = pred_class)
+cm <- table(Actual = test$is_canceled, Predicted = pred_class_0.5)
 cm
 
 # Evaluation Metrics
@@ -446,7 +445,7 @@ pred_prob <- predict(logit_model, newdata = test, type = "response")
 pred_class_0.35 <- ifelse(pred_prob >= 0.35, 1, 0)
 
 # Confusion Matrix
-cm <- table(Actual = test$is_canceled, Predicted = pred_class)
+cm <- table(Actual = test$is_canceled, Predicted = pred_class_0.35)
 cm
 
 # Evaluation Metrics
@@ -473,7 +472,7 @@ pred_prob <- predict(logit_model, newdata = test, type = "response")
 pred_class_0.8 <- ifelse(pred_prob >= 0.8, 1, 0)
 
 # Confusion Matrix
-cm <- table(Actual = test$is_canceled, Predicted = pred_class)
+cm <- table(Actual = test$is_canceled, Predicted = pred_class_0.8)
 cm
 
 # Evaluation Metrics
