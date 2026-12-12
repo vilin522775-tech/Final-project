@@ -6,7 +6,7 @@ title: "Hotel Price Estimation"
 
 ```{r}
 # Import dataset
-hotel <- read.csv("C:/Users/user/Documents/Final-project/data/hotel_bookings.csv")
+hotel <- read.csv("data/hotel_bookings.csv")
 
 # Check dataset
 dim(hotel)
