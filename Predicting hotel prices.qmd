@@ -207,7 +207,7 @@ RMSE
 R2
 ```
 
-## Visualize actual vs predicted ADR 
+## Visualize actual vs predicted ADR
 
 ```{r}
 plot(
